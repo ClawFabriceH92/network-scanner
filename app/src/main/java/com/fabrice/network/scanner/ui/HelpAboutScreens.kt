@@ -84,11 +84,14 @@ fun HelpScreen() {
                 "c'est le signal le plus important : un attaquant l'utilise en ce moment."
         }
         HelpCard("Les limites (important)") {
-            "Le scan est passif : il identifie les versions des services visibles et les " +
-                "compare à la base CVE. Il ne teste pas d'exploit, ne nécessite pas " +
-                "d'identifiants et ne couvre que les services détectables par bannière " +
-                "(HTTP, SSH, FTP, SMTP, mail). Un pare-feu, une version masquée ou une " +
-                "application derrière un port non standard peuvent échapper au détecteur."
+            "Le scan n'exploite aucune faille, mais il n'est pas purement passif : " +
+                "il teste une courte liste d'identifiants par défaut sur les services web " +
+                "(8 combos max), interroge SNMP avec les communautés public/private, " +
+                "énumère les partages SMB en invité et peut lancer un scan des 65 535 ports " +
+                "si l'option est activée. Sur un réseau qui n'est pas le vôtre, ces requêtes " +
+                "peuvent être considérées comme un accès non autorisé : n'utilise l'app que " +
+                "sur ton propre réseau. Le scan ne couvre que les services détectables par " +
+                "bannière (HTTP, SSH, FTP, SMTP, mail)."
         }
         HelpCard("Base de vulnérabilités") {
             "Les CVE viennent de NVD (NIST) et du catalogue KEV (CISA) — les mêmes sources " +
@@ -103,9 +106,13 @@ fun HelpScreen() {
                 "4. Vérifier les appareils inconnus sur le réseau — un intrus probable."
         }
         HelpCard("Vie privée") {
-            "Tout se passe sur votre téléphone : aucune donnée du réseau n'est envoyée " +
-                "à un serveur. Seuls les fabricants MAC inconnus et la mise à jour de la " +
-                "base CVE font des requêtes ponctuelles (macvendors.com, GitHub)."
+            "L'inventaire réseau reste sur le téléphone. Des requêtes ponctuelles partent " +
+                "cependant vers : api.ipify.org / ifconfig.me / ipinfo.io (IP publique et " +
+                "géolocalisation), macvendors.com (fabricant d'une MAC inconnue), GitHub " +
+                "(mise à jour de l'app et de la base CVE), speed.cloudflare.com (test de " +
+                "débit), connectivitycheck.gstatic.com (portail captif) et 1.1.1.1 / 9.9.9.9 " +
+                "(test de détournement DNS, lancé à l'ouverture de l'onglet Wi-Fi). Aucun " +
+                "mot de passe ni contenu de navigation n'est envoyé."
         }
     }
 }
