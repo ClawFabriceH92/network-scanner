@@ -3650,22 +3650,16 @@ private fun highestRiskLabel(vulnsByIp: Map<String, VulnScanner.DeviceVulns>): S
 }
 
 /**
- * URL web d'un appareil, en tenant compte du port réellement ouvert :
- * 443/8443 → https, sinon http ; le port non standard (8080/8443) est inclus
- * dans l'URL. Évite d'ouvrir http://ip (port 80) pour un appareil dont seul
- * 8080 est exposé.
+ * URL web d'un appareil, calculée par [PortScanner.webUrl] (même liste de
+ * ports web que le reste de l'écran) : HTTPS prioritaire, puis HTTP, avec le
+ * port non standard inclus. Repli http://ip si aucun port web n'est ouvert.
  */
 private fun deviceWebUrl(device: Device): String {
-    val port = when {
-        443 in device.ports -> 443
-        80 in device.ports -> 80
-        8443 in device.ports -> 8443
-        8080 in device.ports -> 8080
-        else -> 80
-    }
-    val scheme = if (port == 443 || port == 8443) "https" else "http"
-    val host = if (port == 80 || port == 443) device.ip else "${device.ip}:$port"
-    return "$scheme://$host"
+    // Même définition de « port web » que la liste des services ouverts :
+    // Home Assistant (8123), Jellyfin (8096), etc. ne retombent plus sur :80.
+    val port = device.ports.firstOrNull { it in PortScanner.HTTPS_WEB_PORTS }
+        ?: device.ports.firstOrNull { PortScanner.isWebPort(it) }
+    return port?.let { PortScanner.webUrl(device.ip, it) } ?: "http://${device.ip}"
 }
 
 /** Ping ICMP (binaire système, comme le moteur) — hors thread UI. */
