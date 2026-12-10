@@ -2695,7 +2695,7 @@ private fun DeviceDetailScreen(
     var isFav by remember { mutableStateOf(store.isFavorite(key)) }
     val wolAvailable = device.mac.isNotBlank()
     val name = deviceDisplayName(device, store.customName(key))
-    val hasWeb = device.ports.any { it == 80 || it == 443 || it == 8080 }
+    val hasWeb = device.ports.any { PortScanner.isWebPort(it) }
 
     // Scan complet des ports (1-65535) à la demande : découvre les services des
     // conteneurs Docker en mode bridge (ports publiés sur l'IP de l'hôte, hors
