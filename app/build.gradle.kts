@@ -84,8 +84,8 @@ android {
         applicationId = "com.fabrice.network.scanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 74
-        versionName = "1.9.45"
+        versionCode = 75
+         = "1.9.46"
     }
 
     signingConfigs {
