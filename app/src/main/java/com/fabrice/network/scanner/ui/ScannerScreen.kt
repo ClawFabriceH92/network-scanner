@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -99,6 +100,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -552,11 +555,21 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
             }
             scanSource = ""
             lastScanAge = null
-            scanning = false
-            refreshTick++
             // Changement de passerelle détecté après ce scan → rescan auto
             // (silencieux : pas de dialogue de lieu sur un rescan automatique).
-            if (onGatewayChangeDetected()) doScan(null)
+            gatewayChanged = onGatewayChangeDetected()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Erreur inattendue pendant le scan"
+                AppLog.e("Scan", "Erreur inattendue : ${e.message}")
+            } finally {
+                scanning = false
+                progress = 0
+                progressTotal = 0
+                refreshTick++
+            }
+            if (gatewayChanged) doScan(null)
         }
     }
 
@@ -808,7 +821,11 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                         value = liveboxPwdInput,
                         onValueChange = { liveboxPwdInput = it },
                         singleLine = true,
-                        label = { Text("Mot de passe admin") }
+                        label = { Text("Mot de passe admin") },
+                        // Même masquage que l'écran Box (le secret ne doit pas
+                        // apparaître à l'écran ni sur une capture).
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                     )
                 }
             },
@@ -819,10 +836,19 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                     liveboxPwdInput = ""
                     if (pwd.isNotBlank()) {
                         scope.launch(Dispatchers.IO) {
-                            LiveboxBoxClient(context).setPassword(pwd)
+                            val saved = LiveboxBoxClient(context).setPassword(pwd)
                             withContext(Dispatchers.Main) {
-                                snackbar.showSnackbar("Mot de passe enregistré — nouveau scan…")
-                                runScan()
+                                if (saved) {
+                                    snackbar.showSnackbar("Mot de passe enregistré — nouveau scan…")
+                                    runScan()
+                                } else {
+                                    // Aucun repli en clair : le coffre chiffré est
+                                    // indispensable, on le dit explicitement.
+                                    snackbar.showSnackbar(
+                                        "Coffre chiffré indisponible : mot de passe NON enregistré. " +
+                                            "Déverrouille l'appareil puis réessaie."
+                                    )
+                                }
                             }
                         }
                     }
@@ -937,6 +963,7 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                             3 -> "Nouveaux appareils"
                             4 -> "Timeline d'audit"
                             5 -> "Carte réseau"
+                            10 -> "Aide"
                             else -> "Scan Réseau"
                         }
                     )
@@ -977,7 +1004,7 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                                     text = { Text("Aide") },
                                     onClick = {
                                         menuExpanded = false
-                                        screen = 1
+                                        screen = 10
                                     }
                                 )
                                 DropdownMenuItem(

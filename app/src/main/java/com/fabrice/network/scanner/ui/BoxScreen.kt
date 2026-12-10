@@ -60,6 +60,7 @@ import com.fabrice.network.scanner.DnsHijackTest
 import com.fabrice.network.scanner.FreeboxBoxClient
 import com.fabrice.network.scanner.LiveboxBoxClient
 import com.fabrice.network.scanner.NetworkInfoProvider
+import com.fabrice.network.scanner.SecurePrefs
 import com.fabrice.network.scanner.ui.theme.LocalMonoTextStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -94,10 +95,19 @@ fun BoxScreen() {
     // Exposition Internet : redirections box + UPnP, nouvelles depuis la dernière fois.
     var forwards by remember { mutableStateOf<List<BoxPortForward>?>(null) }
     var newForwards by remember { mutableStateOf<List<BoxPortForward>>(emptyList()) }
+    // Coffre chiffré indisponible → les secrets box ne peuvent être ni lus ni
+    // écrits ; on l'affiche au lieu de basculer silencieusement en clair.
+    var securePrefsError by remember { mutableStateOf<String?>(null) }
 
     fun fetchAll() {
         scope.launch {
             loading = true
+            // Vérifie le coffre chiffré hors thread UI (Keystore = I/O).
+            securePrefsError = withContext(Dispatchers.IO) {
+                if (SecurePrefs.getOrNull(context) == null) {
+                    SecurePrefs.lastError ?: "Coffre chiffré indisponible."
+                } else null
+            }
             // Infos réseau (DNS, passerelle) — indépendantes de l'API box.
             val net = withContext(Dispatchers.IO) { NetworkInfoProvider.read(context) }
             dnsServers = net.dns
@@ -176,6 +186,25 @@ fun BoxScreen() {
                 .padding(horizontal = 12.dp)
         ) {
             Spacer(Modifier.height(4.dp))
+            securePrefsError?.let { msg ->
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    )
+                ) {
+                    Text(
+                        "🔒 $msg Les identifiants de la box ne seront ni lus ni " +
+                            "enregistrés tant que le coffre chiffré est indisponible " +
+                            "(aucune donnée n'est écrite en clair).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Box", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -474,6 +503,7 @@ private fun SettingsCard(
     onSaved: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    var saveError by remember { mutableStateOf<String?>(null) }
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -500,9 +530,22 @@ private fun SettingsCard(
                     )
                     Spacer(Modifier.height(8.dp))
                     Button(onClick = {
-                        client.setPassword(passwordDraft.trim())
-                        onSaved()
+                        // setPassword retourne false si le coffre chiffré est
+                        // indisponible : on n'écrit jamais le secret en clair.
+                        saveError = if (client.setPassword(passwordDraft.trim())) {
+                            onSaved(); null
+                        } else {
+                            "Coffre chiffré indisponible : mot de passe NON enregistré."
+                        }
                     }, enabled = passwordDraft.isNotBlank()) { Text("Enregistrer") }
+                    saveError?.let { msg ->
+                        Text(
+                            msg,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
                 is FreeboxBoxClient -> {
                     Text(

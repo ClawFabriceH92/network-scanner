@@ -1,6 +1,7 @@
 package com.fabrice.network.scanner
 
 import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,7 +33,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
 
         /** Efface tous les tokens d'app (utilisé au changement de passerelle). */
         fun clearTokens(context: Context) {
-            val prefs = SecurePrefs.get(context)
+            val prefs = SecurePrefs.getOrNull(context) ?: return
             val editor = prefs.edit()
             prefs.all.keys.filter { it.startsWith(TOKEN_PREFIX) }.forEach { editor.remove(it) }
             editor.remove("pending_track").remove("pending_token")
@@ -82,13 +83,14 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
     }
 
     // Jetons d'app dans le coffre chiffré (v1.9.38 ; migration automatique
-    // depuis box_prefs en clair).
-    private val prefs by lazy { SecurePrefs.get(context) }
+    // depuis box_prefs en clair). Coffre indisponible → aucun jeton lisible,
+    // jamais de repli en clair.
+    private fun prefsOrNull(): SharedPreferences? = SecurePrefs.getOrNull(context)
 
     /** Clé du token d'app pour la passerelle courante. */
     private fun tokenKey(): String = TOKEN_PREFIX + NetworkInfoProvider.readGateway()
 
-    private fun appToken(): String? = prefs.getString(tokenKey(), null)
+    private fun appToken(): String? = prefsOrNull()?.getString(tokenKey(), null)
 
     private fun http(
         method: String,
@@ -140,6 +142,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
         val track = d.optInt("track_id", -1)
         val token = d.optString("app_token", "")
         if (track < 0 || token.isEmpty()) return null
+        val prefs = prefsOrNull() ?: return null
         prefs.edit().putString("pending_track", track.toString())
             .putString("pending_token", token).apply()
         return token
@@ -147,6 +150,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
 
     /** Vérifie si l'autorisation a été accordée (à poller). */
     fun authorizationStatus(): String? {
+        val prefs = prefsOrNull() ?: return null
         val track = prefs.getString("pending_track", null) ?: return null
         val d = http("GET", "/login/authorize/$track")?.optJSONObject("result") ?: return null
         val status = d.optString("status", "pending")
@@ -243,7 +247,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
             val arr = d.optJSONArray("result") ?: return@withContext null
             val out = mutableListOf<BoxLease>()
             for (i in 0 until arr.length()) {
-                val e = arr.getJSONObject(i)
+                val e = arr.optJSONObject(i) ?: continue
                 out.add(
                     BoxLease(
                         ip = e.optString("ip", ""),
@@ -271,7 +275,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
             val arr = d.optJSONArray("result") ?: return@withContext emptyList()
             val out = mutableListOf<BoxPortForward>()
             for (i in 0 until arr.length()) {
-                val e = arr.getJSONObject(i)
+                val e = arr.optJSONObject(i) ?: continue
                 val start = e.optInt("wan_port_start", 0)
                 val end = e.optInt("wan_port_end", start)
                 if (start <= 0) continue
@@ -327,7 +331,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
             val list = http("GET", "/wifi/", token = session) ?: return@withContext null
             val aps = list.optJSONArray("result") ?: return@withContext null
             if (aps.length() == 0) return@withContext null
-            val first = aps.getJSONObject(0)
+            val first = aps.optJSONObject(0) ?: return@withContext null
             val apId = first.optString("id", "")
             var ssid = ""
             var security = ""
@@ -350,7 +354,7 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
                 if (stations != null) {
                     val tmp = mutableListOf<WifiClient>()
                     for (i in 0 until stations.length()) {
-                        val s = stations.getJSONObject(i)
+                        val s = stations.optJSONObject(i) ?: continue
                         tmp.add(
                             WifiClient(
                                 mac = s.optString("mac", ""),
@@ -414,11 +418,11 @@ class FreeboxBoxClient(private val context: Context) : BoxClient {
             val arr = d.optJSONArray("result") ?: return false
             var id = ""
             for (i in 0 until arr.length()) {
-                val e = arr.getJSONObject(i)
+                val e = arr.optJSONObject(i) ?: continue
                 var m = ""
                 e.optJSONArray("l2ident")?.let { ids ->
                     for (j in 0 until ids.length()) {
-                        val v = ids.getJSONObject(j).optString("id", "")
+                        val v = ids.optJSONObject(j)?.optString("id", "") ?: continue
                         if (v.contains(":")) { m = v; break }
                     }
                 }

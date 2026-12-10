@@ -113,14 +113,22 @@ class LiveboxBoxClient(private val context: Context) : BoxClient {
     override val baseUrl = "http://192.168.1.1"
 
     // Mot de passe admin dans le coffre chiffré (v1.9.38, migré depuis box_prefs).
-    private fun password(): String? = SecurePrefs.get(context).getString(PASSWORD_KEY, null)
+    // Coffre indisponible → null (aucun repli en clair) ; l'UI signale l'erreur.
+    private fun password(): String? =
+        SecurePrefs.getOrNull(context)?.getString(PASSWORD_KEY, null)
 
     /** Le mot de passe device est-il configuré ? (prérequis TR-064) */
     fun isPasswordConfigured(): Boolean = !password().isNullOrBlank()
 
-    /** Stocke le mot de passe device (réglages box de l'app). */
-    fun setPassword(value: String) {
+    /**
+     * Stocke le mot de passe device (réglages box de l'app). Retourne false si
+     * le coffre chiffré est indisponible : on n'écrit jamais en clair.
+     */
+    fun setPassword(value: String): Boolean = try {
         SecurePrefs.get(context).edit().putString(PASSWORD_KEY, value).apply()
+        true
+    } catch (e: SecurePrefsUnavailableException) {
+        false
     }
 
     /**
@@ -184,10 +192,20 @@ class LiveboxBoxClient(private val context: Context) : BoxClient {
 
     /** Récupère les appareils via l'API sysbus (Livebox 4+). null si échec. */
     private fun sysbusFetchDevices(pwd: String): List<BoxClient.BoxDevice>? {
+        // JSONObject échappe le mot de passe : un guillemet ou un antislash
+        // dans le secret ne casse plus le JSON (et ne peut plus injecter de champ).
+        val loginBody = JSONObject()
+            .put("service", "sah.Device.Information")
+            .put("method", "createContext")
+            .put("parameters", JSONObject()
+                .put("applicationName", "so_sdkut")
+                .put("username", "admin")
+                .put("password", pwd)
+            )
+            .toString()
         val (ctxJson, cookie) = wsPost(
             headers = mapOf("Authorization" to "X-Sah-Login"),
-            body = "{\"service\":\"sah.Device.Information\",\"method\":\"createContext\"," +
-                "\"parameters\":{\"applicationName\":\"so_sdkut\",\"username\":\"admin\",\"password\":\"$pwd\"}}"
+            body = loginBody
         ) ?: return null
         val ctx = parseContextId(ctxJson) ?: return null
         val devJson = wsPost(
