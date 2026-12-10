@@ -60,6 +60,22 @@ if (!releaseKeystoreB64.isNullOrBlank()) {
 // disponibles (le CI a toujours les secrets ; le build local a le keystore).
 val hasReleaseSigning = releaseKeystoreFile != null && !releaseStorePassword.isNullOrBlank()
 
+// C13 : refuser de produire un APK/AAB release non signé. Sinon une release
+// « latest » sans secret CI serait publiée, et l'auto-update casserait tous les
+// clients (« App not installed » : signature différente).
+gradle.taskGraph.whenReady {
+    val releaseArtifact = allTasks.any { t ->
+        (t.name.startsWith("assemble") || t.name.startsWith("bundle")) &&
+            t.name.contains("Release")
+    }
+    if (releaseArtifact && !hasReleaseSigning) {
+        throw GradleException(
+            "Signature release absente (keystore ou mot de passe manquant) : " +
+                "refus de générer un APK release non signé. Fournir les secrets de signature."
+        )
+    }
+}
+
 android {
     namespace = "com.fabrice.network.scanner"
     compileSdk = 35
