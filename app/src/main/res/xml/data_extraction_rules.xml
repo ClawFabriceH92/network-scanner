@@ -26,6 +26,13 @@
         <exclude domain="sharedpref" path="box_secure_prefs.xml" />
         <exclude domain="sharedpref" path="box_secure_prefs_fallback.xml" />
         <exclude domain="sharedpref" path="exposure_prefs.xml" />
+        <exclude domain="sharedpref" path="trust_store.xml" />
+        <exclude domain="sharedpref" path="capture_prefs.xml" />
+        <exclude domain="sharedpref" path="firewall_prefs.xml" />
+        <exclude domain="sharedpref" path="scan_prefs.xml" />
+        <exclude domain="sharedpref" path="vendor_cache.xml" />
+        <exclude domain="sharedpref" path="update_prefs.xml" />
+        <exclude domain="sharedpref" path="tracker_prefs.xml" />
         <exclude domain="file" path="tracker_sightings.json" />
         <exclude domain="file" path="bt_seen.json" />
         <exclude domain="file" path="outage_log.json" />
@@ -47,6 +54,13 @@
         <exclude domain="sharedpref" path="box_secure_prefs.xml" />
         <exclude domain="sharedpref" path="box_secure_prefs_fallback.xml" />
         <exclude domain="sharedpref" path="exposure_prefs.xml" />
+        <exclude domain="sharedpref" path="trust_store.xml" />
+        <exclude domain="sharedpref" path="capture_prefs.xml" />
+        <exclude domain="sharedpref" path="firewall_prefs.xml" />
+        <exclude domain="sharedpref" path="scan_prefs.xml" />
+        <exclude domain="sharedpref" path="vendor_cache.xml" />
+        <exclude domain="sharedpref" path="update_prefs.xml" />
+        <exclude domain="sharedpref" path="tracker_prefs.xml" />
         <exclude domain="file" path="tracker_sightings.json" />
         <exclude domain="file" path="bt_seen.json" />
         <exclude domain="file" path="outage_log.json" />

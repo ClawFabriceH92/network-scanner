@@ -1,6 +1,7 @@
 package com.fabrice.network.scanner
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -77,21 +78,24 @@ class V170FeaturesTest {
     fun csv_includesDefaultCredColumn() {
         val csv = CsvExporter.buildCsv(
             listOf(
-                Device(ip = "192.168.0.1", defaultCred = "admin/admin"),
+                Device(ip = "192.168.0.1", defaultCredFound = true, defaultCredLabel = "admin/••••"),
                 Device(ip = "192.168.0.2")
             )
         )
         assertTrue(csv.contains("Credential défaut"))
-        assertTrue(csv.contains("admin/admin"))
+        // Présence signalée, mais jamais le secret (ni même le libellé masqué).
+        assertTrue(csv.contains(";Oui"))
+        assertFalse(csv.contains("admin"))
+        assertFalse(csv.contains("••••"))
     }
 
     @Test
     fun vuln_defaultCred_bumpsScore() {
         val db = CveDatabase("", emptyMap(), emptyMap())
-        val v = VulnScanner.match(emptyList(), db, defaultCred = "admin/admin")
+        val v = VulnScanner.match(emptyList(), db, defaultCredFound = true)
         assertEquals(50, v.score)
         assertEquals("Critique", v.label)
-        assertEquals("admin/admin", v.defaultCred)
+        assertTrue(v.defaultCredFound)
         assertTrue(!v.isEmpty)
     }
 }

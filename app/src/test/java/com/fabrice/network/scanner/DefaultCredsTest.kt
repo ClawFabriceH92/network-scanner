@@ -63,6 +63,15 @@ class DefaultCredsTest {
     }
 
     @Test
+    fun maskedLabel_hidesSecret() {
+        assertEquals("admin/••••", DefaultCredsChecker.maskedLabel("admin/admin"))
+        assertEquals("root/••••", DefaultCredsChecker.maskedLabel("root/toor"))
+        // Combo sans séparateur : aucun utilisateur inventé, aucun secret.
+        assertEquals("?/••••", DefaultCredsChecker.maskedLabel("sansslash"))
+        assertTrue(!DefaultCredsChecker.maskedLabel("admin/Secret123").contains("Secret123"))
+    }
+
+    @Test
     fun checkDevice_foundOnFirstComboAfterBaseline() {
         DefaultCredsChecker.load(json)
         val d = Device(ip = "192.168.0.5", vendor = "Unknown", ports = listOf(80))

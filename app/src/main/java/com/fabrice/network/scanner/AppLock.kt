@@ -7,8 +7,10 @@ import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
 /**
- * Verrouillage de l'app (v1.9.0) : PIN 4 chiffres (hash SHA-256, JAMAIS en
- * clair) ou empreinte digitale (BiometricPrompt, voir AppLockScreen).
+ * Verrouillage de l'app (v1.9.0) : PIN 4 chiffres stocké en PBKDF2 salé
+ * (jamais en clair), ou empreinte digitale (BiometricPrompt, voir
+ * AppLockScreen). SHA-256 n'est conservé que pour vérifier/migrer les anciens
+ * hachages : le format courant est `pbkdf2:<sel hex>:<hash hex>`.
  *
  * Sécurité : 5 échecs → blocage 30 s. La logique de comptage/verrouillage est
  * pure (clock injectable via `Attempts`) et testable en JVM ; la persistance

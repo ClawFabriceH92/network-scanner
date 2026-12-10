@@ -288,7 +288,7 @@ class V190FeaturesTest {
     @Test
     fun pdf_buildSummary_counts() {
         val devices = listOf(
-            Device(ip = "192.168.0.1", defaultCred = "admin/admin"),
+            Device(ip = "192.168.0.1", defaultCredFound = true, defaultCredLabel = "admin/••••"),
             Device(ip = "192.168.0.2")
         )
         val vulnsByIp = mapOf("192.168.0.2" to vulns(critical = 1, high = 2))
@@ -303,9 +303,9 @@ class V190FeaturesTest {
     @Test
     fun pdf_buildRecommendations_orderedAndBounded() {
         val devices = listOf(
-            Device(ip = "192.168.0.1", hostname = "box", isGateway = true, defaultCred = "admin/admin"),
-            Device(ip = "192.168.0.20", hostname = "pc", defaultCred = null),
-            Device(ip = "192.168.0.30", hostname = "nas", defaultCred = null)
+            Device(ip = "192.168.0.1", hostname = "box", isGateway = true, defaultCredFound = true, defaultCredLabel = "admin/••••"),
+            Device(ip = "192.168.0.20", hostname = "pc", defaultCredFound = false),
+            Device(ip = "192.168.0.30", hostname = "nas", defaultCredFound = false)
         )
         val vulnsByIp = mapOf(
             "192.168.0.1" to vulns(critical = 1, high = 0),
@@ -315,8 +315,9 @@ class V190FeaturesTest {
         val data = PdfAuditReport.buildData(devices, vulnsByIp, "192.168.0.5", "192.168.0.0/24")
         val recs = PdfAuditReport.buildRecommendations(data)
         assertTrue(recs.size <= 5)
-        // Priorité max = credential par défaut en premier
-        assertTrue(recs[0].contains("admin/admin"))
+        // Priorité max = credential par défaut en premier, sans le secret.
+        assertTrue(recs[0].contains("mot de passe par défaut"))
+        assertFalse(recs[0].contains("admin/admin"))
         // Les vulnérabilités critiques de l'appareil le plus touché passent avant
         assertTrue(recs.any { it.contains("2 vulnérabilité(s) critique(s)") })
     }

@@ -25,10 +25,11 @@ object VulnScanner {
         val criticalCount: Int,
         val highCount: Int,
         val kevCount: Int,
-        val defaultCred: String? = null
+        /** Un couple de credentials par défaut a été trouvé (jamais le secret). */
+        val defaultCredFound: Boolean = false
     ) {
         val total: Int get() = cves.size
-        val isEmpty: Boolean get() = cves.isEmpty() && defaultCred == null
+        val isEmpty: Boolean get() = cves.isEmpty() && !defaultCredFound
     }
 
     /** Poids sévérité pour le score. */
@@ -136,7 +137,7 @@ object VulnScanner {
      *   quand aucune version n'est détectée (on ne peut pas confirmer) —
      *   on les signale quand même avec flag kevOnly pour ne pas noyer.
      */
-    fun match(services: List<Service>, db: CveDatabase, defaultCred: String? = null): DeviceVulns {
+    fun match(services: List<Service>, db: CveDatabase, defaultCredFound: Boolean = false): DeviceVulns {
         val hits = LinkedHashMap<String, CveEntry>()
 
         services.forEach { svc ->
@@ -167,7 +168,7 @@ object VulnScanner {
         // Bonus KEV : une vulnérabilité activement exploitée monte le score
         score += kevCount * 10
         // Credential par défaut trouvée = accès critique (+50)
-        if (defaultCred != null) score += 50
+        if (defaultCredFound) score += 50
         score = score.coerceAtMost(100)
 
         return DeviceVulns(
@@ -178,7 +179,7 @@ object VulnScanner {
             criticalCount = critical,
             highCount = high,
             kevCount = kevCount,
-            defaultCred = defaultCred
+            defaultCredFound = defaultCredFound
         )
     }
 

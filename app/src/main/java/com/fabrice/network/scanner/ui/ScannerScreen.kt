@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -99,6 +100,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -339,6 +342,11 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
     fun doScan(placeOverride: String?) {
         scanJob = scope.launch {
             scanning = true
+            // Toute exception hors du bloc NetworkScanner.scan (historique,
+            // audit, détection box, persistance…) doit réarmer l'UI : sans
+            // finally, un plantage laissait « Scan en cours… » pour toujours.
+            var gatewayChanged = false
+            try {
             launchBtScanAlongside()
             error = null
             progress = 0
@@ -456,11 +464,11 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                 }
             }
             // Scan de vulnérabilités : banner → produit/version → matching CVE
-            // (le champ defaultCred alimente le score : +50 si credential par défaut)
+            // (le booléen defaultCredFound alimente le score : +50 si credential par défaut)
             vulnsByIp = withContext(Dispatchers.IO) {
                 result.associate { device ->
                     val services = VulnScanner.parseBanner(device.banner)
-                    device.ip to VulnScanner.match(services, cveDb, device.defaultCred)
+                    device.ip to VulnScanner.match(services, cveDb, device.defaultCredFound)
                 }
             }
             // Équipements vus par la box (baux DHCP) — complète le scan.
@@ -502,7 +510,7 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
             }
             devices = merged
             // Alerte push si une credential par défaut a été trouvée (même canal)
-            merged.filter { it.defaultCred != null }.take(3).forEach { d ->
+            merged.filter { it.defaultCredFound }.take(3).forEach { d ->
                 NewDeviceNotifier.notifyDefaultCred(context, d)
             }
             // IMPORTANT : ne persiste QUE si le scan a réellement trouvé des
@@ -552,11 +560,21 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
             }
             scanSource = ""
             lastScanAge = null
-            scanning = false
-            refreshTick++
             // Changement de passerelle détecté après ce scan → rescan auto
             // (silencieux : pas de dialogue de lieu sur un rescan automatique).
-            if (onGatewayChangeDetected()) doScan(null)
+            gatewayChanged = onGatewayChangeDetected()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Erreur inattendue pendant le scan"
+                AppLog.e("Scan", "Erreur inattendue : ${e.message}")
+            } finally {
+                scanning = false
+                progress = 0
+                progressTotal = 0
+                refreshTick++
+            }
+            if (gatewayChanged) doScan(null)
         }
     }
 
@@ -724,8 +742,16 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
             val act = ctx as? Activity
             if (act != null) {
                 PermissionHelper.requestBluetooth(act, btPermissions) { granted ->
-                    if (granted.values.any { it }) runBtScan(act) else {
-                        btError = "Permissions refusées — active la localisation et le Bluetooth."
+                    // TOUTES les permissions sont nécessaires : avec `any`, un
+                    // octroi partiel (SCAN oui / CONNECT non) relançait le scan,
+                    // qui redemandait les permissions → boucle de dialogues.
+                    if (granted.values.all { it }) {
+                        runBtScan(act)
+                    } else {
+                        val refused = granted.filterValues { !it }.keys
+                            .joinToString(", ") { it.substringAfterLast('.') }
+                        btError = "Permissions Bluetooth incomplètes ($refused) — " +
+                            "autorise le scan et la connexion Bluetooth, puis réessaie."
                     }
                 }
             } else {
@@ -808,7 +834,11 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                         value = liveboxPwdInput,
                         onValueChange = { liveboxPwdInput = it },
                         singleLine = true,
-                        label = { Text("Mot de passe admin") }
+                        label = { Text("Mot de passe admin") },
+                        // Même masquage que l'écran Box (le secret ne doit pas
+                        // apparaître à l'écran ni sur une capture).
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                     )
                 }
             },
@@ -819,10 +849,19 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                     liveboxPwdInput = ""
                     if (pwd.isNotBlank()) {
                         scope.launch(Dispatchers.IO) {
-                            LiveboxBoxClient(context).setPassword(pwd)
+                            val saved = LiveboxBoxClient(context).setPassword(pwd)
                             withContext(Dispatchers.Main) {
-                                snackbar.showSnackbar("Mot de passe enregistré — nouveau scan…")
-                                runScan()
+                                if (saved) {
+                                    snackbar.showSnackbar("Mot de passe enregistré — nouveau scan…")
+                                    runScan()
+                                } else {
+                                    // Aucun repli en clair : le coffre chiffré est
+                                    // indispensable, on le dit explicitement.
+                                    snackbar.showSnackbar(
+                                        "Coffre chiffré indisponible : mot de passe NON enregistré. " +
+                                            "Déverrouille l'appareil puis réessaie."
+                                    )
+                                }
                             }
                         }
                     }
@@ -937,6 +976,7 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                             3 -> "Nouveaux appareils"
                             4 -> "Timeline d'audit"
                             5 -> "Carte réseau"
+                            10 -> "Aide"
                             else -> "Scan Réseau"
                         }
                     )
@@ -977,7 +1017,7 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                                     text = { Text("Aide") },
                                     onClick = {
                                         menuExpanded = false
-                                        screen = 1
+                                        screen = 10
                                     }
                                 )
                                 DropdownMenuItem(
@@ -1152,6 +1192,8 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                 BoxScreen()
             } else if (screen == 9) {
                 TrafficScreen(onBack = { screen = 0 })
+            } else if (screen == 10) {
+                HelpScreen()
             } else {
                 // Léger fondu à la bascule d'onglet.
                 Crossfade(
@@ -2473,10 +2515,10 @@ private fun DeviceCard(
                         }
                     }
                 }
-                if (device.defaultCred != null) {
+                if (device.defaultCredFound) {
                     Spacer(Modifier.height(2.dp))
                     Pill(
-                        text = "🔑 Credential par défaut : ${device.defaultCred}",
+                        text = "🔑 Credential par défaut : ${device.defaultCredLabel ?: "détecté"}",
                         bg = semantic.riskCritical,
                         fg = onColorFor(semantic.riskCritical)
                     )
@@ -2668,7 +2710,7 @@ private fun DeviceDetailScreen(
     var isFav by remember { mutableStateOf(store.isFavorite(key)) }
     val wolAvailable = device.mac.isNotBlank()
     val name = deviceDisplayName(device, store.customName(key))
-    val hasWeb = device.ports.any { it == 80 || it == 443 || it == 8080 }
+    val hasWeb = device.ports.any { PortScanner.isWebPort(it) }
 
     // Scan complet des ports (1-65535) à la demande : découvre les services des
     // conteneurs Docker en mode bridge (ports publiés sur l'IP de l'hôte, hors
@@ -3083,13 +3125,19 @@ private fun DeviceDetailScreen(
             }
 
             // --- Credentials par défaut ---
-            device.defaultCred?.let { cred ->
+            if (device.defaultCredFound) {
                 SectionCard("🔑 Credentials par défaut") {
                     Text(
-                        "Combo trouvé : $cred",
+                        "Combo trouvé : ${device.defaultCredLabel ?: "identifiant par défaut"}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = LocalScannerColors.current.riskCritical
+                    )
+                    Text(
+                        "Le mot de passe n'est pas conservé par l'application.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                     Spacer(Modifier.height(8.dp))
                     FilledTonalButton(onClick = {
@@ -3602,22 +3650,16 @@ private fun highestRiskLabel(vulnsByIp: Map<String, VulnScanner.DeviceVulns>): S
 }
 
 /**
- * URL web d'un appareil, en tenant compte du port réellement ouvert :
- * 443/8443 → https, sinon http ; le port non standard (8080/8443) est inclus
- * dans l'URL. Évite d'ouvrir http://ip (port 80) pour un appareil dont seul
- * 8080 est exposé.
+ * URL web d'un appareil, calculée par [PortScanner.webUrl] (même liste de
+ * ports web que le reste de l'écran) : HTTPS prioritaire, puis HTTP, avec le
+ * port non standard inclus. Repli http://ip si aucun port web n'est ouvert.
  */
 private fun deviceWebUrl(device: Device): String {
-    val port = when {
-        443 in device.ports -> 443
-        80 in device.ports -> 80
-        8443 in device.ports -> 8443
-        8080 in device.ports -> 8080
-        else -> 80
-    }
-    val scheme = if (port == 443 || port == 8443) "https" else "http"
-    val host = if (port == 80 || port == 443) device.ip else "${device.ip}:$port"
-    return "$scheme://$host"
+    // Même définition de « port web » que la liste des services ouverts :
+    // Home Assistant (8123), Jellyfin (8096), etc. ne retombent plus sur :80.
+    val port = device.ports.firstOrNull { it in PortScanner.HTTPS_WEB_PORTS }
+        ?: device.ports.firstOrNull { PortScanner.isWebPort(it) }
+    return port?.let { PortScanner.webUrl(device.ip, it) } ?: "http://${device.ip}"
 }
 
 /** Ping ICMP (binaire système, comme le moteur) — hors thread UI. */
