@@ -87,6 +87,17 @@ object DefaultCredsChecker {
         return list.take(MAX_COMBOS)
     }
 
+    /**
+     * Libellé d'un combo trouvé, utilisable hors du scan : utilisateur + secret
+     * masqué (« admin/•••• »). Ne jamais retourner le mot de passe : le secret
+     * ne doit être ni persisté, ni affiché, ni exporté.
+     */
+    fun maskedLabel(combo: String): String {
+        val idx = combo.indexOf('/')
+        val user = if (idx > 0) combo.substring(0, idx) else "?"
+        return "$user/••••"
+    }
+
     /** Port web à tester pour un device, ou null si aucun. */
     fun webPort(device: Device): Int? = WEB_PORTS.firstOrNull { it in device.ports }
 

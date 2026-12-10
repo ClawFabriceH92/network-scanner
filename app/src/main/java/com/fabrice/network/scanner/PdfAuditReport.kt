@@ -52,7 +52,7 @@ object PdfAuditReport {
 
         /** Nombre d'appareils avec une credential par défaut trouvée. */
         val defaultCredCount: Int
-            get() = devices.count { it.defaultCred != null }
+            get() = devices.count { it.defaultCredFound }
     }
 
     /** Agrège les données de scan — pure, testable. */
@@ -101,8 +101,9 @@ object PdfAuditReport {
         data class Rec(val priority: Int, val text: String)
         val recs = mutableListOf<Rec>()
 
-        data.devices.filter { it.defaultCred != null }.forEach { d ->
-            recs.add(Rec(100, "Changer le mot de passe par défaut de ${d.ip} (${d.hostname.ifBlank { d.ip }}) : ${d.defaultCred}"))
+        data.devices.filter { it.defaultCredFound }.forEach { d ->
+            // Jamais le moindre fragment du secret dans un PDF partagé.
+            recs.add(Rec(100, "Changer le mot de passe par défaut de ${d.ip} (${d.hostname.ifBlank { d.ip }}) : un identifiant par défaut fonctionne encore"))
         }
         data.devices.forEach { d ->
             val v = data.vulnsByIp[d.ip] ?: return@forEach

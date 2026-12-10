@@ -39,7 +39,14 @@ data class Device(
     val snmpName: String? = null,
     val snmpLocation: String? = null,
     val snmpUptime: Long? = null,
-    val defaultCred: String? = null,
+    /**
+     * Un couple de credentials par défaut a été trouvé. On ne conserve JAMAIS
+     * le secret (ni le couple complet) : seulement ce booléen et le libellé
+     * masqué ci-dessous. Le secret ne doit pas être persisté ni exporté.
+     */
+    val defaultCredFound: Boolean = false,
+    /** Libellé masqué du couple trouvé (« admin/•••• »), null si aucun. */
+    val defaultCredLabel: String? = null,
     val credTested: Boolean = false,
     /** « WiFi » / « Ethernet » si connu (via les interfaces de la box), sinon null. */
     val connectionType: String? = null,
@@ -605,8 +612,13 @@ object NetworkScanner {
             }
         }
         baseDevices.map { d ->
+            val combo = credsByIp[d.ip]
             when {
-                d.ip in credsByIp -> d.copy(defaultCred = credsByIp[d.ip], credTested = true)
+                combo != null -> d.copy(
+                    defaultCredFound = true,
+                    defaultCredLabel = DefaultCredsChecker.maskedLabel(combo),
+                    credTested = true
+                )
                 d.alive && DefaultCredsChecker.webPort(d) != null -> d.copy(credTested = true)
                 else -> d
             }

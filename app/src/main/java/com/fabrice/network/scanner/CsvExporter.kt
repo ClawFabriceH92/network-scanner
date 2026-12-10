@@ -5,6 +5,10 @@ package com.fabrice.network.scanner
  *
  * Format compatible Excel FR : séparateur `;` + BOM UTF-8 (utf-8-sig),
  * préférence Fabrice pour une ouverture sans casse d'accents.
+ *
+ * La colonne « Credential défaut » n'indique que la présence d'un couple par
+ * défaut (« Oui »). Le mot de passe — même masqué — n'est jamais exporté :
+ * un CSV partagé ne doit pas devenir une aide à l'intrusion.
  */
 object CsvExporter {
 
@@ -36,7 +40,7 @@ object CsvExporter {
                 append(csv(""))
             }
             append(';')
-            append(csv(d.defaultCred ?: ""))
+            append(csv(if (d.defaultCredFound) "Oui" else ""))
             appendLine()
         }
     }

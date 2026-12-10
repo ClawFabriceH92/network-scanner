@@ -101,7 +101,7 @@ object NewDeviceNotifier {
 
     /** Alerte « credential par défaut » (même canal que les nouveaux appareils). */
     fun notifyDefaultCred(context: Context, device: Device) {
-        val cred = device.defaultCred ?: return
+        val label = device.defaultCredLabel ?: "combo par défaut"
         if (!isEnabled(context)) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
@@ -120,7 +120,7 @@ object NewDeviceNotifier {
         val notif = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle("🚨 Credential par défaut détectée")
-            .setContentText("🚨 ${device.ip} (${device.hostname.ifBlank { device.ip }}) accessible avec $cred !")
+            .setContentText("🚨 ${device.ip} (${device.hostname.ifBlank { device.ip }}) accessible avec un identifiant par défaut ($label) !")
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()

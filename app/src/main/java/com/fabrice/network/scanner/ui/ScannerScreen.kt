@@ -456,11 +456,11 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                 }
             }
             // Scan de vulnérabilités : banner → produit/version → matching CVE
-            // (le champ defaultCred alimente le score : +50 si credential par défaut)
+            // (le booléen defaultCredFound alimente le score : +50 si credential par défaut)
             vulnsByIp = withContext(Dispatchers.IO) {
                 result.associate { device ->
                     val services = VulnScanner.parseBanner(device.banner)
-                    device.ip to VulnScanner.match(services, cveDb, device.defaultCred)
+                    device.ip to VulnScanner.match(services, cveDb, device.defaultCredFound)
                 }
             }
             // Équipements vus par la box (baux DHCP) — complète le scan.
@@ -502,7 +502,7 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
             }
             devices = merged
             // Alerte push si une credential par défaut a été trouvée (même canal)
-            merged.filter { it.defaultCred != null }.take(3).forEach { d ->
+            merged.filter { it.defaultCredFound }.take(3).forEach { d ->
                 NewDeviceNotifier.notifyDefaultCred(context, d)
             }
             // IMPORTANT : ne persiste QUE si le scan a réellement trouvé des
@@ -2473,10 +2473,10 @@ private fun DeviceCard(
                         }
                     }
                 }
-                if (device.defaultCred != null) {
+                if (device.defaultCredFound) {
                     Spacer(Modifier.height(2.dp))
                     Pill(
-                        text = "🔑 Credential par défaut : ${device.defaultCred}",
+                        text = "🔑 Credential par défaut : ${device.defaultCredLabel ?: "détecté"}",
                         bg = semantic.riskCritical,
                         fg = onColorFor(semantic.riskCritical)
                     )
@@ -3083,13 +3083,19 @@ private fun DeviceDetailScreen(
             }
 
             // --- Credentials par défaut ---
-            device.defaultCred?.let { cred ->
+            if (device.defaultCredFound) {
                 SectionCard("🔑 Credentials par défaut") {
                     Text(
-                        "Combo trouvé : $cred",
+                        "Combo trouvé : ${device.defaultCredLabel ?: "identifiant par défaut"}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = LocalScannerColors.current.riskCritical
+                    )
+                    Text(
+                        "Le mot de passe n'est pas conservé par l'application.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 2.dp)
                     )
                     Spacer(Modifier.height(8.dp))
                     FilledTonalButton(onClick = {
