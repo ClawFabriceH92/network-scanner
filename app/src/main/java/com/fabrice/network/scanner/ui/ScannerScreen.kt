@@ -342,6 +342,11 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
     fun doScan(placeOverride: String?) {
         scanJob = scope.launch {
             scanning = true
+            // Toute exception hors du bloc NetworkScanner.scan (historique,
+            // audit, détection box, persistance…) doit réarmer l'UI : sans
+            // finally, un plantage laissait « Scan en cours… » pour toujours.
+            var gatewayChanged = false
+            try {
             launchBtScanAlongside()
             error = null
             progress = 0
@@ -737,8 +742,16 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
             val act = ctx as? Activity
             if (act != null) {
                 PermissionHelper.requestBluetooth(act, btPermissions) { granted ->
-                    if (granted.values.any { it }) runBtScan(act) else {
-                        btError = "Permissions refusées — active la localisation et le Bluetooth."
+                    // TOUTES les permissions sont nécessaires : avec `any`, un
+                    // octroi partiel (SCAN oui / CONNECT non) relançait le scan,
+                    // qui redemandait les permissions → boucle de dialogues.
+                    if (granted.values.all { it }) {
+                        runBtScan(act)
+                    } else {
+                        val refused = granted.filterValues { !it }.keys
+                            .joinToString(", ") { it.substringAfterLast('.') }
+                        btError = "Permissions Bluetooth incomplètes ($refused) — " +
+                            "autorise le scan et la connexion Bluetooth, puis réessaie."
                     }
                 }
             } else {
@@ -1179,6 +1192,8 @@ fun ScannerScreen(onShowOnboarding: () -> Unit = {}) {
                 BoxScreen()
             } else if (screen == 9) {
                 TrafficScreen(onBack = { screen = 0 })
+            } else if (screen == 10) {
+                HelpScreen()
             } else {
                 // Léger fondu à la bascule d'onglet.
                 Crossfade(
